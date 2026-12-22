@@ -326,7 +326,11 @@
 
 <script>
 // ════════════════════════════════════════════════════════════
-// CSV COLUMN INDICES (0-based, from OmniPulse export)
+// CSV COLUMNS
+// Default 0-based indices (original OmniPulse export layout). They are
+// only a fallback: on every upload the real positions are resolved from
+// the header row (see resolveColumns), so extra or reordered columns in
+// the export no longer shift the questions.
 // ════════════════════════════════════════════════════════════
 const COL = {
   timestamp:    7,   // Responded At
@@ -346,13 +350,39 @@ const COL = {
   a_vini:       26,  // Selezione dei vini
 };
 
+const COL_DEFAULTS = { ...COL };
+// Text that identifies each column in the header row (lowercase, all must match)
+const COL_HEADERS = {
+  timestamp:    ['responded at'],
+  nps:          ['nps score'],
+  q_consiglio:  ['consigli'],
+  q_insoddf:    ['non ha soddisfatto'],
+  q_migliorare: ['possiamo lavorare'],
+  q_riacquisto: ['riacquisti'],
+  q_dove:       ['dove acquist'],
+  q_prodotti:   ['altri prodotti o cantine'],
+  q_giudizio:   ['inciso maggiormente'],
+  a_svc:        ['valuteresti', 'servizio clienti'],
+  a_sito:       ['valuteresti', 'esperienza sul sito'],
+  a_prezzi:     ['valuteresti', 'prezzi e offerte'],
+  a_spedizione: ['valuteresti', 'tempi di spedizione'],
+  a_pagamento:  ['valuteresti', 'metodi di pagamento'],
+  a_vini:       ['valuteresti', 'selezione dei vini'],
+};
+function resolveColumns(header) {
+  const names = header.map(h => (h || '').replace(/^\uFEFF/, '').trim().toLowerCase());
+  Object.keys(COL_HEADERS).forEach(key => {
+    const idx = names.findIndex(n => COL_HEADERS[key].every(part => n.includes(part)));
+    COL[key] = idx >= 0 ? idx : COL_DEFAULTS[key];
+  });
+}
 const ASPECT_DEFS = [
-  { label: 'Metodi di pagamento', col: COL.a_pagamento  },
-  { label: 'Tempi di spedizione', col: COL.a_spedizione },
-  { label: 'Selezione dei vini',  col: COL.a_vini       },
-  { label: 'Esperienza sito/app', col: COL.a_sito       },
-  { label: 'Servizio clienti *',  col: COL.a_svc        },
-  { label: 'Prezzi e offerte',    col: COL.a_prezzi     },
+  { label: 'Metodi di pagamento', key: 'a_pagamento'  },
+  { label: 'Tempi di spedizione', key: 'a_spedizione' },
+  { label: 'Selezione dei vini',  key: 'a_vini'       },
+  { label: 'Esperienza sito/app', key: 'a_sito'       },
+  { label: 'Servizio clienti *',  key: 'a_svc'        },
+  { label: 'Prezzi e offerte',    key: 'a_prezzi'     },
 ];
 const RADAR_ORDER       = ['Tempi di spedizione','Metodi di pagamento','Selezione dei vini','Esperienza sito/app','Servizio clienti *','Prezzi e offerte'];
 const REPURCHASE_ORDER  = ['Molto probabile','Probabile','Non lo so','Poco probabile'];
@@ -417,6 +447,7 @@ function parseCSV(text) {
   // Normalize line endings
   const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim());
   if (lines.length < 2) return [];
+  resolveColumns(splitCSVLine(lines[0]));
   const rows = [];
   for (let i = 1; i < lines.length; i++) {
     rows.push(splitCSVLine(lines[i]));
@@ -602,7 +633,7 @@ function renderDashboard(rows) {
 
   // ── Aspects ────────────────────────────────────────
   const aspects = ASPECT_DEFS.map(def => {
-    const vals = rows.map(r => parseRating(r[def.col])).filter(v => v !== null);
+    const vals = rows.map(r => parseRating(r[COL[def.key]])).filter(v => v !== null);
     const avg  = vals.length > 0 ? (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2) : 0;
     return { label: def.label, avg: parseFloat(avg), n: vals.length };
   }).sort((a,b) => b.avg - a.avg);
